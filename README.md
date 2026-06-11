@@ -6,7 +6,7 @@ One master, every deliverable. A ComfyUI node that takes a finished master and p
 
 ![Naive crop vs protected crop](docs/protected_crop.png)
 
-*Left: a naive center crop chops the subject. Right: the protected crop keeps it.*
+*Left: a naive center crop hands back one man from a two man scene. Right: the protected delivery pads instead of cutting, and everyone survives.*
 
 ## Why it is different
 
