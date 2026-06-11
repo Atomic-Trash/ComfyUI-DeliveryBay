@@ -1,0 +1,14 @@
+[project]
+name = "comfyui-deliverybay"
+description = "One master, every deliverable. Protected crops, optional conformed film finish, named delivery sets for ComfyUI."
+version = "1.0.0"
+license = { file = "LICENSE" }
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Atomic-Trash/ComfyUI-DeliveryBay"
+
+[tool.comfy]
+PublisherId = "atomic-trash"
+DisplayName = "Colorist Delivery Bay"
+Icon = ""
