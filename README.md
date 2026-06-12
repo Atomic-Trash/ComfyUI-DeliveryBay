@@ -47,6 +47,8 @@ In `example_workflows/`:
 
 Keep the master at the highest quality you have. Deliver per platform spec. If you finish, finish last, at final size — grain scaled after the fact is the drift this node was built to end.
 
+A few deliberate choices: the node delivers **one master frame** (feed it a batch and it tells you to pick a frame; per frame video delivery is a v1.1 item). Deliverables save as **8 bit PNG** because every listed platform ingests 8 bit — the master stays untouched. A named delivery set **overwrites its previous run by design**: deterministic names are the point, so re-running a delivery replaces it instead of littering numbered copies.
+
 ## Build guide and story
 
 The story behind it is a Field Note: [Delivery Bay on jeffreykentpost.com](https://jeffreykentpost.com/notes/delivery-bay).

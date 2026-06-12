@@ -69,12 +69,18 @@ def _parse_aspects(text):
         try:
             platform, size = line.split(":")
             w, h = size.lower().split("x")
-            out.append((platform.strip(), int(w), int(h)))
+            w, h = int(w), int(h)
         except ValueError:
             raise ValueError(
                 f"Delivery Bay: cannot read aspect line '{line}'. "
                 "Use platform:WIDTHxHEIGHT, one per line."
             )
+        if w < 16 or h < 16:
+            raise ValueError(
+                f"Delivery Bay: aspect '{line}' has an invalid size. "
+                "Width and height must be at least 16."
+            )
+        out.append((platform.strip(), w, h))
     if not out:
         raise ValueError("Delivery Bay: the aspects list is empty.")
     return out
@@ -120,9 +126,15 @@ def _fit_and_pad(img_bchw, tw, th, pad_value):
     return canvas
 
 
+def _safe_name(text):
+    """Filenames and folder names never carry path separators or parent refs."""
+    cleaned = "".join(c for c in str(text) if c not in '\\/:*?"<>|').strip(". ")
+    return cleaned or "delivery"
+
+
 def _finish_chain():
     """Resolve the Colorist finish nodes from the live registry, so the
-    dependency is optional and version-proof."""
+    dependency stays optional (a clean install works with finish off)."""
     from nodes import NODE_CLASS_MAPPINGS
     try:
         halation_cls = NODE_CLASS_MAPPINGS["ColoristHalation"]
@@ -135,8 +147,14 @@ def _finish_chain():
     halation, grain = halation_cls(), grain_cls()
 
     def apply(img_bhwc, seed):
-        out = getattr(halation, halation.FUNCTION)(image=img_bhwc, **_FINISH_HALATION)[0]
-        out = getattr(grain, grain.FUNCTION)(image=out, seed=seed, **_FINISH_GRAIN)[0]
+        try:
+            out = getattr(halation, halation.FUNCTION)(image=img_bhwc, **_FINISH_HALATION)[0]
+            out = getattr(grain, grain.FUNCTION)(image=out, seed=seed, **_FINISH_GRAIN)[0]
+        except TypeError:
+            raise RuntimeError(
+                "Delivery Bay: the installed ComfyUI-ColoristFilmGrain version "
+                "does not match the pinned finish settings. Update both packs together."
+            )
         return out
     return apply
 
@@ -169,6 +187,11 @@ class ColoristDeliveryBay:
     def deliver(self, image, protect_x, protect_y, protect_w, protect_h,
                 aspects, pad_color, finish, slug, subfolder, seed):
         targets = _parse_aspects(aspects)
+        if image.shape[0] > 1:
+            raise ValueError(
+                f"Delivery Bay: expected one master frame, got a batch of "
+                f"{image.shape[0]}. Pick a frame first; per frame delivery is a v1.1 item."
+            )
         src = image[0:1]                      # one master in (B, H, W, C)
         ih, iw = src.shape[1], src.shape[2]
 
@@ -180,13 +203,20 @@ class ColoristDeliveryBay:
         pad_value = 0.0 if pad_color == "black" else 1.0
         finish_fn = _finish_chain() if finish == "on" else None
 
-        out_root = os.path.join(folder_paths.get_output_directory(), subfolder)
+        # output stays inside ComfyUI/output, names carry no path characters,
+        # and a named delivery set deliberately overwrites its previous run
+        out_base = folder_paths.get_output_directory()
+        out_root = os.path.realpath(os.path.join(out_base, _safe_name(subfolder)))
+        if os.path.commonpath([out_root, os.path.realpath(out_base)]) != os.path.realpath(out_base):
+            raise ValueError("Delivery Bay: subfolder must stay inside the ComfyUI output directory.")
         os.makedirs(out_root, exist_ok=True)
+        slug = _safe_name(slug)
 
         deliverables = []
+        bchw = src.permute(0, 3, 1, 2)
         for platform, tw, th in targets:
+            platform = _safe_name(platform)
             box = _protected_crop_box(iw, ih, px, py, pw, ph, tw, th)
-            bchw = src.permute(0, 3, 1, 2)
             if box is None:
                 final = _fit_and_pad(bchw, tw, th, pad_value)   # pad, never chop
             else:
@@ -209,7 +239,7 @@ class ColoristDeliveryBay:
             w = max(1, int(round(b.shape[3] * sheet_h / b.shape[2])))
             tiles.append(_resize(b, w, sheet_h))
         total_w = sum(t.shape[3] for t in tiles) + gap * (len(tiles) - 1)
-        sheet = torch.full((1, 3, sheet_h, total_w), 0.04, dtype=src.dtype)
+        sheet = torch.full((1, 3, sheet_h, total_w), 0.04, dtype=src.dtype, device=src.device)
         x = 0
         for t in tiles:
             sheet[:, :, :, x:x + t.shape[3]] = t

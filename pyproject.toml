@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-deliverybay"
 description = "One master, every deliverable. Protected crops, optional conformed film finish, named delivery sets for ComfyUI."
-version = "1.0.0"
+version = "1.0.1"
 license = { file = "LICENSE" }
 dependencies = []
 
